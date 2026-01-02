@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Dashboard - Smart Pub</title>
+
+<link rel="stylesheet" href="css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500&display=swap" rel="stylesheet">
+
+<style>
+body {
+  margin:0;
+  padding:0;
+  font-family:'Segoe UI',sans-serif;
+  background: linear-gradient(135deg,#0f2027,#203a43,#2c5364);
+  color:#fff;
+  min-height:100vh;
+}
+
+header {
+  display:flex;
+  justify-content: space-between;
+  align-items:center;
+  padding:15px 30px;
+  background: rgba(0,0,0,0.7);
+  box-shadow:0 0 20px #00ffea;
+}
+
+header h2 {
+  font-family:'Orbitron',sans-serif;
+  color:#00ffea;
+  font-size:1.5rem;
+  flex:1;
+}
+
+.logoutBtn {
+  padding:10px 20px;
+  border:none;
+  border-radius:10px;
+  background:#00ffea;
+  color:#000;
+  font-weight:bold;
+  cursor:pointer;
+  transition:0.3s;
+}
+
+.logoutBtn:hover {
+  background:#00e0d4;
+  color:#fff;
+  box-shadow:0 0 15px #00ffea,0 0 30px #00ffea;
+}
+
+#greeting {
+  padding:10px 30px;
+  font-family:'Orbitron',sans-serif;
+  color:#00ffea;
+  font-size:1.1rem;
+}
+
+main {
+  padding:20px;
+  display:flex;
+  flex-wrap:wrap;
+  gap:20px;
+  justify-content:center;
+}
+
+.dashboard-card {
+  background: rgba(0,0,0,0.6);
+  padding:30px;
+  border-radius:15px;
+  flex:1 1 200px;
+  text-align:center;
+  cursor:pointer;
+  transition:0.3s;
+}
+
+.dashboard-card:hover {
+  background: rgba(0,255,234,0.2);
+  color:#000;
+  box-shadow:0 0 15px #00ffea,0 0 30px #00ffea;
+}
+
+.dashboard-card h3 {
+  font-family:'Orbitron',sans-serif;
+  font-size:1.2rem;
+  margin-bottom:10px;
+}
+
+@media(max-width:600px){
+  main { flex-direction:column; }
+  .dashboard-card { flex:1 1 100%; }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h2>Admin Dashboard</h2>
+  <button class="logoutBtn">Logout</button>
+</header>
+
+<div id="greeting"></div>
+
+<main>
+  <div class="dashboard-card" id="manageUsersBtn">
+    <h3>Manage Users</h3>
+  </div>
+
+  <div class="dashboard-card" id="manageInventoryBtn">
+    <h3>Manage Inventory</h3>
+  </div>
+
+  <div class="dashboard-card" id="reportsBtn">
+    <h3>Reports</h3>
+  </div>
+</main>
+
+<script type="module">
+import { auth } from "./js/firebase.js";
+import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js";
+
+// AUTH CHECK
+onAuthStateChanged(auth, user => {
+  if(!user){
+    window.location.href = "index.html";
+    return;
+  }
+
+  const username = localStorage.getItem("username") || user.email;
+  const role = localStorage.getItem("role");
+  if(role !== "admin"){
+    window.location.href = "index.html";
+    return;
+  }
+
+  // GREETING
+  const greetingEl = document.getElementById("greeting");
+  const hour = new Date().getHours();
+  let greet = hour < 12 ? "Good Morning" : hour < 17 ? "Good Afternoon" : hour < 21 ? "Good Evening" : "Good Night";
+  greetingEl.textContent = `${greet}, ${username} (Admin)`;
+
+  // LOGOUT
+  document.querySelector(".logoutBtn").onclick = async () => {
+    await auth.signOut();
+    localStorage.clear();
+    window.location.href = "index.html";
+  };
+
+  // NAVIGATION
+  document.getElementById("manageUsersBtn").onclick = () => window.location.href="manage-users.html";
+  document.getElementById("manageInventoryBtn").onclick = () => window.location.href="inventory.html";
+  document.getElementById("reportsBtn").onclick = () => window.location.href="admin-reports.html";
+});
+</script>
+
+</body>
+</html>

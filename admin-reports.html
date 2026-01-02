@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Reports - Smart Pub</title>
+
+<link rel="stylesheet" href="css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500&display=swap" rel="stylesheet">
+
+<style>
+body { margin:0; padding:0; font-family:'Segoe UI',sans-serif; background: linear-gradient(135deg,#0f2027,#203a43,#2c5364); color:#fff; min-height:100vh;}
+header { display:flex; justify-content: space-between; align-items:center; padding:15px 30px; background: rgba(0,0,0,0.7); box-shadow:0 0 20px #00ffea;}
+header h2 { font-family:'Orbitron',sans-serif; color:#00ffea; font-size:1.5rem;}
+.logoutBtn { padding:10px 20px; border:none; border-radius:10px; background:#00ffea; color:#000; font-weight:bold; cursor:pointer;}
+#greeting { padding:10px 30px; font-family:'Orbitron',sans-serif; color:#00ffea; font-size:1.1rem;}
+main { padding:20px;}
+
+.filters {
+  display:flex;
+  justify-content: space-between;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:15px;
+  margin-bottom:20px;
+}
+
+.filter-left {
+  display:flex;
+  gap:10px;
+  flex-wrap:wrap;
+}
+
+.filters select,
+.filters input,
+.filters button {
+  padding:8px 12px;
+  border-radius:8px;
+  border:none;
+  font-size:1rem;
+  cursor:pointer;
+}
+
+.total-top {
+  font-size:1.4rem;
+  font-weight:bold;
+  color:red;
+}
+
+table {
+  width:100%;
+  border-collapse: collapse;
+  background: rgba(0,0,0,0.6);
+  border-radius:15px;
+  overflow:hidden;
+}
+
+th, td {
+  padding:12px;
+  text-align:left;
+  border-bottom:1px solid #00ffea;
+}
+
+th { background: rgba(0,255,234,0.2); }
+
+@media(max-width:600px){
+  table, th, td { font-size:0.9rem; }
+  .filters { flex-direction:column; align-items:flex-start; }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <button class="logoutBtn backBtn" onclick="history.back()">Back</button>
+  <div>
+    <h2>Admin Reports</h2>
+    <div id="greeting"></div>
+  </div>
+  <button class="logoutBtn">Logout</button>
+</header>
+
+<main>
+
+  <div class="filters">
+    <div class="filter-left">
+
+      <select id="cashierFilter">
+        <option value="">Filter by Cashier</option>
+      </select>
+
+      <select id="monthFilter">
+        <option value="">Filter by Month</option>
+        <option value="0">January</option>
+        <option value="1">February</option>
+        <option value="2">March</option>
+        <option value="3">April</option>
+        <option value="4">May</option>
+        <option value="5">June</option>
+        <option value="6">July</option>
+        <option value="7">August</option>
+        <option value="8">September</option>
+        <option value="9">October</option>
+        <option value="10">November</option>
+        <option value="11">December</option>
+      </select>
+
+      <select id="weekFilter">
+        <option value="">Filter by Last 7 Days</option>
+        <option value="7">Last 7 Days</option>
+      </select>
+
+      <!-- ✅ DATE RANGE FILTER -->
+      <input type="date" id="fromDate">
+      <input type="date" id="toDate">
+
+      <button id="resetFilters">Reset</button>
+    </div>
+
+    <div class="total-top" id="totalSalesTop">Total: Ksh 0</div>
+  </div>
+
+  <table id="salesTable">
+    <thead>
+      <tr>
+        <th>Cashier</th>
+        <th>Item</th>
+        <th>Qty</th>
+        <th>Price (Ksh)</th>
+        <th>Date / Time</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+</main>
+
+<script type="module">
+import { auth, database } from "./js/firebase.js";
+import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js";
+import { ref, get } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+
+onAuthStateChanged(auth, async (user) => {
+  if(!user){ window.location.replace("index.html"); return; }
+
+  const username = localStorage.getItem("username") || user.email;
+
+  // Greeting
+  const greetingEl = document.getElementById("greeting");
+  const hour = new Date().getHours();
+  const greet =
+    hour < 12 ? "Good Morning" :
+    hour < 17 ? "Good Afternoon" :
+    hour < 21 ? "Good Evening" : "Good Night";
+  greetingEl.textContent = `${greet}, ${username} (Admin)`;
+
+  document.querySelector(".logoutBtn:not(.backBtn)").onclick = async ()=>{
+
+    await auth.signOut();
+    localStorage.clear();
+    window.location.replace("index.html");
+  };
+
+  const tbody = document.querySelector("#salesTable tbody");
+  const totalTopEl = document.getElementById("totalSalesTop");
+
+  const cashierFilter = document.getElementById("cashierFilter");
+  const monthFilter = document.getElementById("monthFilter");
+  const weekFilter = document.getElementById("weekFilter");
+  const fromDateInput = document.getElementById("fromDate");
+  const toDateInput = document.getElementById("toDate");
+  const resetBtn = document.getElementById("resetFilters");
+
+  let allSales = [];
+  const snap = await get(ref(database, "sales"));
+  const salesData = snap.val() || {};
+  const cashiers = new Set();
+
+  Object.values(salesData).forEach(sale => {
+    cashiers.add(sale.cashierName);
+    Object.values(sale.items || {}).forEach(item => {
+      allSales.push({
+        cashierName: sale.cashierName,
+        name: item.name,
+        qty: item.qty,
+        price: item.price,
+        timestamp: sale.timestamp
+      });
+    });
+  });
+
+  /* ✅ Latest first */
+  allSales.sort((a,b)=> b.timestamp - a.timestamp);
+
+  cashiers.forEach(c=>{
+    cashierFilter.innerHTML += `<option value="${c}">${c}</option>`;
+  });
+
+  function render(list){
+    tbody.innerHTML="";
+    let total=0;
+
+    list.forEach(s=>{
+      const tr=document.createElement("tr");
+      tr.innerHTML=`
+        <td>${s.cashierName}</td>
+        <td>${s.name}</td>
+        <td>${s.qty}</td>
+        <td style="color:red">${s.price}</td>
+        <td>${new Date(s.timestamp).toLocaleString()}</td>
+      `;
+      tbody.appendChild(tr);
+      total+=s.price;
+    });
+
+    totalTopEl.textContent = `Total: Ksh ${total.toLocaleString()}`;
+  }
+
+  function applyFilters(){
+    let filtered=[...allSales];
+    const now=Date.now();
+
+    if(cashierFilter.value)
+      filtered=filtered.filter(s=>s.cashierName===cashierFilter.value);
+
+    if(monthFilter.value!=="")
+      filtered=filtered.filter(s=>new Date(s.timestamp).getMonth()==monthFilter.value);
+
+    if(weekFilter.value)
+      filtered=filtered.filter(s=>s.timestamp>=now-7*24*60*60*1000);
+
+    /* ✅ DATE RANGE */
+    if(fromDateInput.value){
+      const from=new Date(fromDateInput.value).setHours(0,0,0,0);
+      filtered=filtered.filter(s=>s.timestamp>=from);
+    }
+
+    if(toDateInput.value){
+      const to=new Date(toDateInput.value).setHours(23,59,59,999);
+      filtered=filtered.filter(s=>s.timestamp<=to);
+    }
+
+    render(filtered);
+  }
+
+  cashierFilter.onchange=applyFilters;
+  monthFilter.onchange=applyFilters;
+  weekFilter.onchange=applyFilters;
+  fromDateInput.onchange=applyFilters;
+  toDateInput.onchange=applyFilters;
+
+  resetBtn.onclick=()=>{
+    cashierFilter.value="";
+    monthFilter.value="";
+    weekFilter.value="";
+    fromDateInput.value="";
+    toDateInput.value="";
+    render(allSales);
+  };
+
+  render(allSales);
+});
+</script>
+
+</body>
+</html>

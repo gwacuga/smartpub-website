@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manage Users</title>
+  <style>
+    body {
+      margin:0; padding:0;
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+      color: #fff;
+    }
+
+    header {
+      display:flex;
+      justify-content: space-between;
+      align-items:center;
+      padding:15px 30px;
+      background: rgba(0,0,0,0.7);
+      box-shadow: 0 0 20px #00ffea;
+    }
+
+    #backBtn {
+      padding: 8px 15px;
+      margin-right: 15px;
+      border:none;
+      border-radius:10px;
+      background:#ff3860;
+      color:#fff;
+      font-weight:bold;
+      cursor:pointer;
+      transition:0.3s;
+    }
+    #backBtn:hover {
+      background:#ff1a40;
+      box-shadow:0 0 10px #ff3860,0 0 20px #ff3860;
+    }
+
+    header h2 {
+      font-family: 'Orbitron', sans-serif;
+      color: #00ffea;
+      font-size:1.5rem;
+      flex: 1;
+    }
+
+    header button.logoutBtn {
+      padding:10px 20px;
+      border:none;
+      border-radius:10px;
+      background:#00ffea;
+      color:#000;
+      font-weight:bold;
+      cursor:pointer;
+      transition:0.3s;
+    }
+    header button.logoutBtn:hover {
+      background:#00e0d4;
+      color:#fff;
+      box-shadow:0 0 15px #00ffea, 0 0 30px #00ffea;
+    }
+
+    main {
+      padding:20px;
+    }
+
+    /* Form */
+    form {
+      background: rgba(0,0,0,0.6);
+      padding:20px;
+      border-radius:15px;
+      margin-bottom:30px;
+      display:flex;
+      flex-wrap:wrap;
+      gap:15px;
+    }
+    form input, form select {
+      flex:1 1 200px;
+      padding:10px;
+      border:none;
+      border-radius:10px;
+      background: rgba(255,255,255,0.1);
+      color:#fff;
+      font-size:1rem;
+    }
+    form button {
+      flex:1 1 100%;
+      padding:12px;
+      border:none;
+      border-radius:10px;
+      font-weight:bold;
+      background:#00ffea;
+      color:#000;
+      cursor:pointer;
+      transition:0.3s;
+    }
+    form button:hover {
+      background:#00e0d4;
+      color:#fff;
+      box-shadow:0 0 15px #00ffea, 0 0 30px #00ffea;
+    }
+
+    /* User table */
+    table {
+      width:100%;
+      border-collapse: collapse;
+      background: rgba(0,0,0,0.5);
+      border-radius:15px;
+      overflow:hidden;
+    }
+    th, td {
+      padding:12px;
+      text-align:left;
+      border-bottom:1px solid #00ffea;
+    }
+    th {
+      background: rgba(0,255,234,0.2);
+    }
+    td button {
+      padding:5px 10px;
+      margin-right:5px;
+      border:none;
+      border-radius:5px;
+      cursor:pointer;
+      font-size:0.9rem;
+    }
+    .editBtn {background:#ffea00;color:#000;}
+    .deleteBtn {background:#ff3860;color:#fff;}
+    .deactivateBtn {background:#ff9900;color:#000;}
+
+    @media(max-width:600px){
+      form {flex-direction:column;}
+      form input, form select, form button {flex:1 1 100%;}
+      table, th, td {font-size:0.9rem;}
+    }
+
+    @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500&display=swap');
+  </style>
+</head>
+<body>
+  <header>
+    <button id="backBtn">← Back</button>
+    <h2>Manage Users</h2>
+    <button class="logoutBtn" id="logoutBtn">Logout</button>
+  </header>
+
+  <main>
+    <form id="userForm">
+      <input type="text" id="name" placeholder="Username" required>
+      <input type="email" id="email" placeholder="Email" required>
+      <input type="password" id="password" placeholder="Password" required>
+      <select id="role" required>
+        <option value="">Select Role</option>
+        <option value="admin">Admin</option>
+        <option value="cashier">Cashier</option>
+      </select>
+      <button type="submit" id="addUpdateBtn">Add User</button>
+    </form>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Username</th>
+          <th>Email</th>
+          <th>Role</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="userTableBody">
+        <!-- Users will be loaded here -->
+      </tbody>
+    </table>
+  </main>
+
+  <script type="module" src="./js/manage-users.js"></script>
+  <script>
+    const backBtn = document.getElementById("backBtn");
+    backBtn.addEventListener("click", () => {
+      window.history.back();
+    });
+  </script>
+</body>
+</html>

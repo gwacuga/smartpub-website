@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Manage Inventory - Smart Pub</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+body {margin:0; padding:0; font-family:'Segoe UI',sans-serif; background: linear-gradient(135deg,#0f2027,#203a43,#2c5364); color:#fff; min-height:100vh;}
+header {display:flex; justify-content: space-between; align-items:center; padding:15px 30px; background: rgba(0,0,0,0.7); box-shadow:0 0 20px #00ffea;}
+header h2 {font-family:'Orbitron',sans-serif; color:#00ffea; font-size:1.5rem; flex:1;}
+header button.logoutBtn {padding:10px 20px; border:none; border-radius:10px; background:#00ffea; color:#000; font-weight:bold; cursor:pointer; transition:0.3s;}
+header button.logoutBtn:hover {background:#00e0d4; color:#fff; box-shadow:0 0 15px #00ffea,0 0 30px #00ffea;}
+main {padding:20px;}
+form {background: rgba(0,0,0,0.6); padding:20px; border-radius:15px; display:flex; flex-wrap:wrap; gap:15px;}
+form input, form select {flex:1 1 200px; padding:10px; border:none; border-radius:10px; background: rgba(255,255,255,0.1); color:#fff; font-size:1rem;}
+form label {flex:1 1 100%; color:#00ffea; font-weight:bold;}
+form button {flex:1 1 100%; padding:12px; border:none; border-radius:10px; font-weight:bold; background:#00ffea; color:#000; cursor:pointer; transition:0.3s;}
+form button:hover {background:#00e0d4; color:#fff; box-shadow:0 0 15px #00ffea,0 0 30px #00ffea;}
+#message {flex:1 1 100%; text-align:center; font-weight:bold; margin-top:10px;}
+table {width:100%; border-collapse: collapse; background: rgba(0,0,0,0.6); border-radius:15px; overflow:hidden; margin-top:20px;}
+th, td {padding:12px; text-align:left; border-bottom:1px solid #00ffea;}
+th {background: rgba(0,255,234,0.2);}
+td button {padding:5px 8px; border:none; border-radius:5px; cursor:pointer; margin-right:5px;}
+.editBtn {background:#00ffea; color:#000;}
+.deleteBtn {background:#ff3860; color:#fff;}
+.toggleBtn {background:#ffa500; color:#000;}
+.restockBtn {background:#00e0d4; color:#000;}
+@media(max-width:600px){form{flex-direction:column;} form input, form select, form button{flex:1 1 100%;} table, th, td{font-size:0.9rem;}}
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500&display=swap');
+</style>
+</head>
+<body>
+
+<header>
+<button class="logoutBtn backBtn" onclick="history.back()">Back</button>
+<h2>Manage Inventory</h2>
+<button class="logoutBtn">Logout</button>
+</header>
+
+<main>
+<form id="addForm">
+<label for="nameInput">Item Name:</label>
+<input type="text" id="nameInput">
+<label for="categorySelect">Category:</label>
+<select id="categorySelect">
+<option value="">--Select Category--</option>
+<option value="Beer">Beer</option>
+<option value="Spirit">Spirit</option>
+<option value="Soft">Soft</option>
+</select>
+<label for="typeSelect">Type:</label>
+<select id="typeSelect">
+<option value="">--Select Type--</option>
+<option value="Keg">Keg</option>
+<option value="Bottle">Bottle</option>
+</select>
+<label for="volumeInput">Volume (ml):</label>
+<input type="number" id="volumeInput" placeholder="e.g., 350,500,750,50000">
+<label for="stockInput">Stock Quantity:</label>
+<input type="number" id="stockInput">
+<div id="sellOptions"></div>
+<div id="totSizeContainer"></div>
+<div id="priceContainer"></div>
+<label for="supplierInput">Supplier:</label>
+<input type="text" id="supplierInput">
+<button type="button" id="addBtn">Add Item</button>
+<div id="message"></div>
+</form>
+
+<h2 style="margin-top:30px;">Inventory List</h2>
+<table id="inventoryTable">
+<thead>
+<tr>
+<th>Name</th>
+<th>Category</th>
+<th>Type</th>
+<th>Volume</th>
+<th>Stock (ml)</th>
+<th>Stock (Units)</th>
+<th>Status</th>
+<th>Actions</th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+</main>
+
+<script type="module">
+import { ref, set, push, onValue, update, remove, get } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+import { database } from "./js/firebase.js";
+
+// ===== STOCK FORMATTING =====
+function formatStock(item){
+  const stock = item.stock_volume || 0;
+  const unit = item.volume || 1;
+  if(item.type==="Keg"){
+    const fullBarrels=Math.floor(stock/unit);
+    const remainder=stock%unit;
+    return `${fullBarrels} full barrel${fullBarrels!==1?"s":""} + ${remainder} ml`;
+  } else {
+    const fullBottles=Math.floor(stock/unit);
+    const remainder=stock%unit;
+    return `${fullBottles} full bottle${fullBottles!==1?"s":""} + ${remainder} ml`;
+  }
+}
+
+// ===== LOGOUT =====
+document.querySelector(".logoutBtn:not(.backBtn)").addEventListener("click", ()=>{
+  localStorage.clear();
+  window.location.href="index.html";
+});
+
+
+// ===== DYNAMIC SELL OPTIONS =====
+const categorySelect=document.getElementById("categorySelect");
+const typeSelect=document.getElementById("typeSelect");
+const sellOptionsDiv=document.getElementById("sellOptions");
+const totSizeDiv=document.getElementById("totSizeContainer");
+const priceContainer=document.getElementById("priceContainer");
+const addBtn=document.getElementById("addBtn");
+const messageDiv=document.getElementById("message");
+
+function updateSellOptions(){
+  sellOptionsDiv.innerHTML="";
+  totSizeDiv.innerHTML="";
+  priceContainer.innerHTML="";
+  const category=categorySelect.value;
+  const type=typeSelect.value;
+  if(type==="Keg"){
+    priceContainer.innerHTML=`<label>Price 250ml Cup:</label><input type="number" id="price250"><label>Price 500ml Cup:</label><input type="number" id="price500">`;
+    return;
+  }
+  if(type==="Bottle"){
+    sellOptionsDiv.innerHTML='<label><input type="checkbox" id="halfCheck"> Can sell as Half Bottle</label>';
+    if(category==="Spirit") sellOptionsDiv.innerHTML+='<label><input type="checkbox" id="totCheck"> Can sell as Tot</label>';
+    priceContainer.innerHTML='<label>Full Price:</label><input type="number" id="priceFull">';
+  }
+}
+sellOptionsDiv.addEventListener("change", ()=>{
+  const halfCheck=document.getElementById("halfCheck");
+  const totCheck=document.getElementById("totCheck");
+  let priceHTML='<label>Full Price:</label><input type="number" id="priceFull">';
+  if(halfCheck && halfCheck.checked) priceHTML+='<label>Half Price:</label><input type="number" id="priceHalf">';
+  if(totCheck && totCheck.checked){
+    totSizeDiv.innerHTML='<label>Tot Size (ml):</label><input type="number" id="totSizeInput" placeholder="e.g., 30">';
+    priceHTML+='<label>Tot Price:</label><input type="number" id="priceTot">';
+  } else totSizeDiv.innerHTML="";
+  priceContainer.innerHTML=priceHTML;
+});
+categorySelect.addEventListener("change", updateSellOptions);
+typeSelect.addEventListener("change", updateSellOptions);
+
+// ===== INVENTORY DATA =====
+let inventoryData={};
+const inventoryRef=ref(database,"inventory");
+onValue(inventoryRef,snapshot=>{
+  inventoryData=snapshot.val()||{};
+  renderInventory(inventoryData);
+});
+
+// ===== ADD / UPDATE ITEM =====
+addBtn.addEventListener("click", async ()=>{
+  const name=document.getElementById("nameInput").value.trim();
+  const category=categorySelect.value;
+  const type=typeSelect.value;
+  const volume=parseInt(document.getElementById("volumeInput").value);
+  const stock=parseInt(document.getElementById("stockInput").value);
+  const supplier=document.getElementById("supplierInput").value.trim();
+  if(!name||!category||!type||!volume||!stock){
+    messageDiv.style.color="red"; 
+    messageDiv.textContent="Please fill all required fields!"; 
+    return;
+  }
+
+  const price={};
+  if(type==="Keg"){
+    price['250ml']=parseFloat(document.getElementById("price250").value); 
+    price['500ml']=parseFloat(document.getElementById("price500").value);
+  } else {
+    price.full=parseFloat(document.getElementById("priceFull").value); 
+    if(document.getElementById("priceHalf")) price.half=parseFloat(document.getElementById("priceHalf").value); 
+    if(document.getElementById("priceTot")) price.tot=parseFloat(document.getElementById("priceTot").value);
+  }
+  const totSize=document.getElementById("totSizeInput")?parseInt(document.getElementById("totSizeInput").value):null;
+  const totalStockMl = stock * volume;
+
+  // Check for duplicates, ignore current editing item
+  const duplicateKey = Object.keys(inventoryData).find(k=>{
+    const item = inventoryData[k];
+    if(addBtn.dataset.editingId && k===addBtn.dataset.editingId) return false;
+    return item.name.toLowerCase()===name.toLowerCase() && item.category===category && item.type===type && item.volume===volume;
+  });
+
+  if(addBtn.dataset.editingId){
+    // UPDATE existing
+    const id = addBtn.dataset.editingId;
+    if(duplicateKey){
+      messageDiv.style.color="red";
+      messageDiv.textContent="Another item with same Name, Category, Type, Volume exists!";
+      return;
+    }
+    update(ref(database,`inventory/${id}`),{name,category,type,volume,stock_volume:totalStockMl,price,tot_size:totSize,supplier})
+      .then(()=>{
+        messageDiv.style.color="green";
+        messageDiv.textContent="Item updated successfully!";
+        document.getElementById("addForm").reset();
+        addBtn.textContent="Add Item";
+        addBtn.dataset.editingId="";
+        sellOptionsDiv.innerHTML=""; totSizeDiv.innerHTML=""; priceContainer.innerHTML="";
+      });
+  } else {
+    // ADD new
+    if(duplicateKey){
+      messageDiv.style.color="red";
+      messageDiv.textContent="Duplicate item exists! Same Name, Category, Type, Volume.";
+      return;
+    }
+    const newItemRef=push(ref(database,"inventory"));
+    set(newItemRef,{name,category,type,volume,stock_volume:totalStockMl,sold_volume:0,price,tot_size:totSize,supplier,active:true})
+      .then(()=>{
+        messageDiv.style.color="green";
+        messageDiv.textContent=`Item "${name}" added successfully!`;
+        document.getElementById("addForm").reset();
+        sellOptionsDiv.innerHTML=""; totSizeDiv.innerHTML=""; priceContainer.innerHTML="";
+      });
+  }
+});
+
+// ===== INVENTORY TABLE =====
+const inventoryTableBody=document.querySelector("#inventoryTable tbody");
+function renderInventory(data){
+  inventoryTableBody.innerHTML="";
+  Object.entries(data).forEach(([key,item])=>{
+    const tr=document.createElement("tr");
+    tr.innerHTML=`
+      <td>${item.name}</td>
+      <td>${item.category}</td>
+      <td>${item.type}</td>
+      <td>${item.volume}</td>
+      <td>${item.stock_volume}</td>
+      <td>${formatStock(item)}</td>
+      <td>${item.active?"Active":"Inactive"}</td>
+      <td>
+        <button data-id="${key}" class="editBtn">Edit</button>
+        <button data-id="${key}" class="deleteBtn">Delete</button>
+        <button data-id="${key}" class="toggleBtn">${item.active?"Deactivate":"Activate"}</button>
+        <button data-id="${key}" class="restockBtn">Restock</button>
+      </td>
+    `;
+    inventoryTableBody.appendChild(tr);
+  });
+}
+
+// ===== BUTTON ACTIONS =====
+inventoryTableBody.addEventListener("click", async e=>{
+  const id=e.target.dataset.id;
+  if(!id) return;
+
+  if(e.target.classList.contains("deleteBtn")){
+    if(confirm("Delete this item?")) remove(ref(database,`inventory/${id}`));
+  }
+  if(e.target.classList.contains("toggleBtn")){
+    const itemSnap=await get(ref(database,`inventory/${id}`));
+    const activeState = !itemSnap.val().active;
+    update(ref(database,`inventory/${id}`),{active:activeState});
+  }
+  if(e.target.classList.contains("restockBtn")){
+    const qty=prompt("Enter quantity to add:"); 
+    if(qty && !isNaN(qty)){
+      const itemSnap=await get(ref(database,`inventory/${id}`));
+      const totalAddMl=parseInt(qty)*itemSnap.val().volume;
+      update(ref(database,`inventory/${id}`),{stock_volume:itemSnap.val().stock_volume+totalAddMl});
+    }
+  }
+  if(e.target.classList.contains("editBtn")){
+    const itemSnap=await get(ref(database,`inventory/${id}`));
+    const item=itemSnap.val();
+    document.getElementById("nameInput").value=item.name;
+    categorySelect.value=item.category;
+    typeSelect.value=item.type;
+    document.getElementById("volumeInput").value=item.volume;
+    document.getElementById("stockInput").value=Math.round(item.stock_volume/item.volume);
+    document.getElementById("supplierInput").value=item.supplier;
+    updateSellOptions();
+    if(item.type==="Keg"){document.getElementById("price250").value=item.price['250ml']; document.getElementById("price500").value=item.price['500ml'];}
+    else {document.getElementById("priceFull").value=item.price.full; if(item.price.half) document.getElementById("priceHalf").value=item.price.half; if(item.price.tot){document.getElementById("totSizeInput").value=item.tot_size; document.getElementById("priceTot").value=item.price.tot;}}
+    
+    addBtn.textContent="Update Item";
+    addBtn.dataset.editingId = id; // track editing
+  }
+});
+</script>
+</body>
+</html>

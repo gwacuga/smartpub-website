@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Sales - Smart Pub</title>
+
+<link rel="stylesheet" href="css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500&display=swap" rel="stylesheet">
+
+<style>
+body {
+  margin:0; padding:0;
+  font-family:'Segoe UI',sans-serif;
+  background: linear-gradient(135deg,#0f2027,#203a43,#2c5364);
+  color:#fff; min-height:100vh;
+}
+header {
+  display:flex;
+  justify-content: space-between;
+  align-items:center;
+  padding:15px 30px;
+  background: rgba(0,0,0,0.7);
+  box-shadow:0 0 20px #00ffea;
+}
+header h2 {
+  font-family:'Orbitron',sans-serif;
+  color:#00ffea;
+  font-size:1.5rem;
+}
+.logoutBtn {
+  padding:10px 20px;
+  border:none;
+  border-radius:10px;
+  background:#00ffea;
+  color:#000;
+  font-weight:bold;
+  cursor:pointer;
+}
+#greeting {
+  font-family:'Orbitron',sans-serif;
+  color:#00ffea;
+  margin-top:5px;
+}
+
+main { padding:20px; }
+
+.top-bar {
+  display:flex;
+  justify-content: space-between;
+  align-items:center;
+  flex-wrap:wrap;
+  margin-bottom:15px;
+}
+
+.total-top {
+  font-size:1.4rem;
+  font-weight:bold;
+  color:red;
+}
+
+#filterContainer {
+  display:flex;
+  gap:10px;
+  flex-wrap:wrap;
+  align-items:center;
+}
+
+#filterContainer input,
+#filterContainer button {
+  padding:6px 12px;
+  border:none;
+  border-radius:6px;
+  font-weight:bold;
+}
+
+#filterBtn { background:#00ffea; color:#000; }
+#resetBtn { background:#ff3860; color:#fff; }
+
+table {
+  width:100%;
+  border-collapse: collapse;
+  background: rgba(0,0,0,0.6);
+  border-radius:15px;
+  overflow:hidden;
+}
+
+th, td {
+  padding:12px;
+  border-bottom:1px solid #00ffea;
+}
+
+th {
+  background: rgba(0,255,234,0.2);
+}
+
+td.amount {
+  color:#ff3860;
+  font-weight:bold;
+}
+
+@media(max-width:600px){
+  table, th, td { font-size:0.9rem; }
+  .top-bar { flex-direction:column; align-items:flex-start; gap:10px; }
+}
+
+header .backBtn {
+  background:#ff3860;
+  color:#fff;
+}
+
+header .backBtn:hover {
+  background:#ff1f4b;
+  box-shadow:0 0 15px #ff3860, 0 0 30px #ff3860;
+  transform: scale(1.05);
+}
+
+</style>
+</head>
+
+<body>
+
+<header>
+  <button class="logoutBtn backBtn" onclick="history.back()">Back</button>
+
+  <div>
+    <h2>My Sales</h2>
+    <div id="greeting"></div>
+  </div>
+  <button class="logoutBtn">Logout</button>
+</header>
+
+<main>
+
+  <div class="top-bar">
+    <div id="filterContainer">
+      <label>From:</label>
+      <input type="date" id="fromDate">
+
+      <label>To:</label>
+      <input type="date" id="toDate">
+
+      <button id="filterBtn">Filter</button>
+      <button id="resetBtn">Reset</button>
+    </div>
+
+    <div class="total-top" id="totalSalesTop">
+      Total: Ksh 0
+    </div>
+  </div>
+
+  <table id="salesTable">
+    <thead>
+      <tr>
+        <th>Product Sold</th>
+        <th>Qty</th>
+        <th>Amount (Ksh)</th>
+        <th>Date / Time</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+</main>
+
+<script type="module">
+import { auth, database } from "./js/firebase.js";
+import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js";
+import { ref, get } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+
+onAuthStateChanged(auth, async (user) => {
+  if (!user) {
+    window.location.replace("index.html");
+    return;
+  }
+
+  const username = localStorage.getItem("username") || user.email;
+
+  // Greeting
+  const greetingEl = document.getElementById("greeting");
+  const hour = new Date().getHours();
+  const greet =
+    hour < 12 ? "Good Morning" :
+    hour < 17 ? "Good Afternoon" :
+    hour < 21 ? "Good Evening" : "Good Night";
+  greetingEl.textContent = `${greet}, ${username}`;
+
+  // Logout
+  document.querySelector(".logoutBtn:not(.backBtn)").onclick = async () => {
+
+    await auth.signOut();
+    localStorage.clear();
+    window.location.replace("index.html");
+  };
+
+  const tableBody = document.querySelector("#salesTable tbody");
+  const totalTopEl = document.getElementById("totalSalesTop");
+
+  const salesSnap = await get(ref(database, "sales"));
+  const allSales = Object.values(salesSnap.val() || {})
+    .filter(sale => sale.cashierName === username);
+
+  /* ✅ SORT — LATEST FIRST */
+  allSales.sort((a, b) => b.timestamp - a.timestamp);
+
+  function renderSales(salesList){
+    tableBody.innerHTML = "";
+    let grandTotal = 0;
+
+    salesList.forEach(sale => {
+      Object.values(sale.items || {}).forEach(item => {
+        const amount = item.qty * item.price;
+        grandTotal += amount;
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${item.name}</td>
+          <td>${item.qty}</td>
+          <td class="amount">${amount.toLocaleString()}</td>
+          <td>${new Date(sale.timestamp).toLocaleString()}</td>
+        `;
+        tableBody.appendChild(tr);
+      });
+    });
+
+    totalTopEl.textContent = `Total: Ksh ${grandTotal.toLocaleString()}`;
+  }
+
+  // Initial render
+  renderSales(allSales);
+
+  // ✅ DATE RANGE FILTER
+  document.getElementById("filterBtn").onclick = () => {
+    const from = document.getElementById("fromDate").value;
+    const to = document.getElementById("toDate").value;
+
+    if (!from && !to) return;
+
+    const fromTime = from ? new Date(from).setHours(0,0,0,0) : 0;
+    const toTime = to ? new Date(to).setHours(23,59,59,999) : Date.now();
+
+    const filtered = allSales.filter(sale =>
+      sale.timestamp >= fromTime && sale.timestamp <= toTime
+    );
+
+    renderSales(filtered);
+  };
+
+  document.getElementById("resetBtn").onclick = () => {
+    document.getElementById("fromDate").value = "";
+    document.getElementById("toDate").value = "";
+    renderSales(allSales);
+  };
+
+});
+</script>
+
+</body>
+</html>

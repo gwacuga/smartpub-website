@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cashier Dashboard - Smart Pub</title>
+
+<link rel="stylesheet" href="css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500&display=swap" rel="stylesheet">
+
+<style>
+body {
+  margin:0;
+  padding:0;
+  font-family:'Segoe UI',sans-serif;
+  background: linear-gradient(135deg,#0f2027,#203a43,#2c5364);
+  color:#fff;
+  min-height:100vh;
+}
+
+header {
+  display:flex;
+  justify-content: space-between;
+  align-items:center;
+  padding:15px 30px;
+  background: rgba(0,0,0,0.7);
+  box-shadow:0 0 20px #00ffea;
+}
+
+header h2 {
+  font-family:'Orbitron',sans-serif;
+  color:#00ffea;
+  font-size:1.5rem;
+}
+
+.logoutBtn {
+  padding:10px 20px;
+  border:none;
+  border-radius:10px;
+  background:#00ffea;
+  color:#000;
+  font-weight:bold;
+  cursor:pointer;
+  transition:0.3s;
+}
+
+.logoutBtn:hover {
+  background:#00e0d4;
+  color:#fff;
+  box-shadow:0 0 15px #00ffea,0 0 30px #00ffea;
+}
+
+#greeting {
+  padding:10px 30px;
+  font-family:'Orbitron',sans-serif;
+  color:#00ffea;
+  font-size:1.1rem;
+}
+
+main {
+  padding:20px;
+  display:flex;
+  flex-wrap:wrap;
+  gap:20px;
+  justify-content:center;
+}
+
+.dashboard-card {
+  background: rgba(0,0,0,0.6);
+  padding:30px;
+  border-radius:15px;
+  flex:1 1 200px;
+  text-align:center;
+  cursor:pointer;
+  transition:0.3s;
+}
+
+.dashboard-card:hover {
+  background: rgba(0,255,234,0.2);
+  color:#000;
+  box-shadow:0 0 15px #00ffea,0 0 30px #00ffea;
+}
+
+.dashboard-card h3 {
+  font-family:'Orbitron',sans-serif;
+  font-size:1.2rem;
+}
+
+@media(max-width:600px){
+  main { flex-direction:column; }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div>
+    <h2>Cashier Dashboard</h2>
+    <div id="greeting"></div>
+  </div>
+  <button class="logoutBtn">Logout</button>
+</header>
+
+<main>
+  <div class="dashboard-card" id="newSaleBtn">
+    <h3>New Sale</h3>
+  </div>
+
+  <div class="dashboard-card" id="mySalesBtn">
+    <h3>My Sales</h3>
+  </div>
+
+  <div class="dashboard-card" id="ordersBtn">
+    <h3>Orders</h3>
+  </div>
+</main>
+
+<script type="module">
+import { auth, database } from "./js/firebase.js";
+import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js";
+import { ref, get } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+
+/* ========= AUTH STATE LISTENER ========= */
+onAuthStateChanged(auth, async (user) => {
+  if (!user) {
+    window.location.replace("index.html");
+    return;
+  }
+
+  const uid = user.uid;
+  const snapshot = await get(ref(database, `users/${uid}`));
+
+  if (!snapshot.exists()) {
+    window.location.replace("index.html");
+    return;
+  }
+
+  const userData = snapshot.val();
+
+  if (userData.role !== "cashier" || !userData.active) {
+    window.location.replace("index.html");
+    return;
+  }
+
+  // Store info for convenience
+  localStorage.setItem("uid", uid);
+  localStorage.setItem("username", userData.name);
+  localStorage.setItem("role", userData.role);
+
+  loadCashierUI(userData.name);
+});
+
+/* ========= LOAD DASHBOARD UI ========= */
+function loadCashierUI(username) {
+  // Greeting
+  const greetingEl = document.getElementById("greeting");
+  function getGreeting() {
+    const hour = new Date().getHours();
+    if (hour < 12) return "Good Morning";
+    if (hour < 17) return "Good Afternoon";
+    if (hour < 21) return "Good Evening";
+    return "Good Night";
+  }
+  greetingEl.textContent = `${getGreeting()}, ${username} (Cashier)`;
+
+  // Logout
+  document.querySelector(".logoutBtn").onclick = async () => {
+    await auth.signOut();
+    localStorage.clear();
+    window.location.replace("index.html");
+  };
+
+  // Navigation
+  document.getElementById("newSaleBtn").onclick = () => window.location.href = "new-sale.html";
+  document.getElementById("mySalesBtn").onclick = () => window.location.href = "my-sales.html";
+  document.getElementById("ordersBtn").onclick = () => window.location.href = "orders.html";
+}
+</script>
+
+</body>
+</html>
